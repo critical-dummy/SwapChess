@@ -1,6 +1,6 @@
 import "./style.css";
 import { FabricFox } from "./engine/client";
-import { SwapChessGame, type Color } from "./game/model";
+import { SwapChessGame } from "./game/model";
 import { CanvasBoard, type RenderPiece } from "./render/board";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#chessboard");
@@ -22,6 +22,17 @@ if (!canvas || !statusLabel || !orientationLabel || !moveCountLabel || !cycleCou
   throw new Error("SwapChess interface is incomplete.");
 }
 
+const status = statusLabel!;
+const orientation = orientationLabel!;
+const moveCount = moveCountLabel!;
+const cycleCount = cycleCountLabel!;
+const cycleProgress = progressBar!;
+const whiteOwner = whiteOwnerLabel!;
+const blackOwner = blackOwnerLabel!;
+const historyList = moveList!;
+const promotionDialog = promotionPicker!;
+const promotionControls = promotionButtons!;
+
 const game = new SwapChessGame();
 const board = new CanvasBoard(canvas);
 const fabricFox = new FabricFox();
@@ -41,22 +52,22 @@ function render(): void {
     lastMove,
   });
   const owners = game.ownersSnapshot;
-  whiteOwnerLabel.textContent = owners.w === "human" ? "You" : "FabricFox";
-  blackOwnerLabel.textContent = owners.b === "human" ? "You" : "FabricFox";
-  orientationLabel.textContent = "You control " + (game.activeController === "human" ? "the side to move" : "the other side");
-  moveCountLabel.textContent = String(game.moveCount);
-  cycleCountLabel.textContent = String(game.moveCount % 5) + " / 5";
-  progressBar.style.width = ((game.moveCount % 5) * 20) + "%";
-  moveList.replaceChildren();
+  whiteOwner.textContent = owners.w === "human" ? "You" : "FabricFox";
+  blackOwner.textContent = owners.b === "human" ? "You" : "FabricFox";
+  orientation.textContent = "You control " + (game.activeController === "human" ? "the side to move" : "the other side");
+  moveCount.textContent = String(game.moveCount);
+  cycleCount.textContent = String(game.moveCount % 5) + " / 5";
+  cycleProgress.style.width = ((game.moveCount % 5) * 20) + "%";
+  historyList.replaceChildren();
   const history = game.moves;
   history.slice(-12).forEach((move, index) => {
     const item = document.createElement("li");
     const absoluteIndex = Math.max(0, history.length - 12) + index;
     item.textContent = (Math.floor(absoluteIndex / 2) + 1) + (absoluteIndex % 2 === 0 ? ". " : "... ") + move.san;
-    moveList.append(item);
+    historyList.append(item);
   });
   if (game.isGameOver) {
-    statusLabel.textContent = game.isCheckmate() ? "Checkmate" : "Draw";
+    status.textContent = game.isCheckmate ? "Checkmate" : "Draw";
   } else if (busy) {
     statusLabel.textContent = game.activeController === "fabricfox" ? "FabricFox is thinking" : "Changing sides";
   } else if (game.isCheck) {
@@ -87,8 +98,8 @@ function selectSquare(square: string): void {
 
 function showPromotion(from: string, to: string, piece: RenderPiece): void {
   pendingPromotion = { from, to, piece };
-  promotionPicker.hidden = false;
-  promotionButtons.forEach((button) => button.focus());
+  promotionDialog.hidden = false;
+  promotionControls.forEach((button) => button.focus());
 }
 
 function closePromotion(): void {
