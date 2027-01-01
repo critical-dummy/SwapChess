@@ -69,11 +69,11 @@ function render(): void {
   if (game.isGameOver) {
     status.textContent = game.isCheckmate ? "Checkmate" : "Draw";
   } else if (busy) {
-    statusLabel.textContent = game.activeController === "fabricfox" ? "FabricFox is thinking" : "Changing sides";
+    status.textContent = game.activeController === "fabricfox" ? "FabricFox is thinking" : "Changing sides";
   } else if (game.isCheck) {
-    statusLabel.textContent = "Check";
+    status.textContent = "Check";
   } else {
-    statusLabel.textContent = game.activeController === "human" ? "Your move" : "FabricFox to move";
+    status.textContent = game.activeController === "human" ? "Your move" : "FabricFox to move";
   }
 }
 
@@ -104,7 +104,7 @@ function showPromotion(from: string, to: string, piece: RenderPiece): void {
 
 function closePromotion(): void {
   pendingPromotion = null;
-  promotionPicker.hidden = true;
+  promotionDialog.hidden = true;
 }
 
 async function performMove(from: string, to: string, promotion?: "q" | "r" | "b" | "n"): Promise<void> {
@@ -160,7 +160,7 @@ async function continueGame(): Promise<void> {
     if (moveResult.swapped) await board.animateSwap();
   } catch (error) {
     console.error(error);
-    statusLabel.textContent = "FabricFox error";
+    status.textContent = "FabricFox error";
   } finally {
     busy = false;
     render();
@@ -207,7 +207,7 @@ restartButton.addEventListener("click", () => {
   legalTargets = [];
   lastMove = null;
   pendingPromotion = null;
-  promotionPicker.hidden = true;
+  promotionDialog.hidden = true;
   busy = false;
   render();
 });
