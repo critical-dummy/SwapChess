@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#17191c" />
+    <meta name="description" content="SwapChess — a chess game where the sides change." />
+    <title>SwapChess</title>
+  </head>
+  <body>
+    <main id="app">
+      <header class="topbar">
+        <a class="wordmark" href="./" aria-label="SwapChess home">SwapChess</a>
+        <span class="build-label">EARLY DEVELOPMENT</span>
+      </header>
+      <section class="game-layout" aria-label="SwapChess game">
+        <div class="board-column">
+          <div class="board-heading">
+            <div>
+              <p class="eyebrow">SINGLE PLAYER</p>
+              <h1>SwapChess</h1>
+            </div>
+            <div class="turn-indicator"><span class="status-dot"></span><span id="game-status">Board preview</span></div>
+          </div>
+          <div class="board-frame">
+            <canvas id="chessboard" aria-label="Chessboard preview"></canvas>
+          </div>
+          <div class="board-footer">
+            <span id="orientation-label">White at bottom</span>
+            <button id="flip-board" class="quiet-button" type="button">Flip board</button>
+          </div>
+        </div>
+        <aside class="game-info">
+          <section class="info-section">
+            <p class="eyebrow">GAME RULE</p>
+            <h2>Every fifth move changes the sides.</h2>
+            <p>After five individual moves, the board turns 180°, its square colors invert, and the players exchange sides and piece ownership.</p>
+          </section>
+          <section class="info-section">
+            <p class="eyebrow">ENGINE</p>
+            <div class="engine-row"><span class="engine-mark">F</span><div><strong>FabricFox</strong><span>General chess AI · in development</span></div></div>
+            <p class="muted">FabricFox will remain a standalone standard-chess engine. SwapChess rules belong to the game layer.</p>
+          </section>
+          <section class="info-section progress-section">
+            <div class="progress-heading"><span class="eyebrow">SWAP CYCLE</span><strong>0 / 5</strong></div>
+            <div class="progress-track"><span></span></div>
+            <p class="muted">The move counter and ownership system will be connected when the game rules are implemented.</p>
+          </section>
+        </aside>
+      </section>
+      <footer class="site-footer"><span>SwapChess</span><span>Canvas-first · Browser-based</span></footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
