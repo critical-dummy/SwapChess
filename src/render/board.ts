@@ -15,7 +15,6 @@ const GLYPHS: Record<string, string> = {
   wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
   bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟",
 };
-
 const LIGHT = "#e7e3d8";
 const DARK = "#78877c";
 
@@ -31,6 +30,13 @@ function easeInOut(value: number): number {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
 }
 
+interface MoveAnimation {
+  from: string; to: string; piece: RenderPiece; started: number; duration: number; resolve: () => void;
+}
+interface RotationAnimation {
+  started: number; duration: number; invertPalette: boolean; resolve: () => void;
+}
+
 export class CanvasBoard {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
@@ -39,11 +45,11 @@ export class CanvasBoard {
   private paletteInverted = false;
   private angle = 0;
   private paletteProgress = 0;
-  private moveAnimation: { from: string; to: string; piece: RenderPiece; started: number; duration: number } | null = null;
-  private swapAnimation: { started: number; duration: number; resolve: () => void } | null = null;
+  private moveAnimation: MoveAnimation | null = null;
+  private rotationAnimation: RotationAnimation | null = null;
   private latest: BoardRenderState | null = null;
   private pixelRatio = 1;
-  private resizeObserver: ResizeObserver;
+  private readonly resizeObserver: ResizeObserver;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -55,7 +61,7 @@ export class CanvasBoard {
     this.resize();
   }
 
-  get isAnimating(): boolean { return this.moveAnimation !== null || this.swapAnimation !== null; }
+  get isAnimating(): boolean { return this.moveAnimation !== null || this.rotationAnimation !== null; }
 
   render(state: BoardRenderState): void {
     this.latest = state;
@@ -82,8 +88,7 @@ export class CanvasBoard {
   }
 
   private drawPiece(piece: RenderPiece, x: number, y: number, cell: number): void {
-    const key = (piece.color === "w" ? "w" : "b") + piece.type;
-    const glyph = GLYPHS[key] ?? "?";
+    const glyph = GLYPHS[piece.color + piece.type] ?? "?";
     const ctx = this.context;
     ctx.font = (cell * 0.76) + 'px "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif';
     ctx.textAlign = "center";
@@ -97,6 +102,31 @@ export class CanvasBoard {
 
   private draw(now: number): void {
     if (!this.latest || !this.size) return;
+    let moveFinished: (() => void) | null = null;
+    let rotationFinished: (() => void) | null = null;
+
+    if (this.moveAnimation) {
+      const progress = Math.min(1, (now - this.moveAnimation.started) / this.moveAnimation.duration);
+      if (progress >= 1) {
+        moveFinished = this.moveAnimation.resolve;
+        this.moveAnimation = null;
+      }
+    }
+    if (this.rotationAnimation) {
+      const progress = Math.min(1, (now - this.rotationAnimation.started) / this.rotationAnimation.duration);
+      const eased = easeInOut(progress);
+      this.angle = Math.PI * eased;
+      this.paletteProgress = this.rotationAnimation.invertPalette ? eased : 0;
+      if (progress >= 1) {
+        this.flipped = !this.flipped;
+        if (this.rotationAnimation.invertPalette) this.paletteInverted = !this.paletteInverted;
+        rotationFinished = this.rotationAnimation.resolve;
+        this.rotationAnimation = null;
+        this.angle = 0;
+        this.paletteProgress = 0;
+      }
+    }
+
     const ctx = this.context;
     const cell = this.size / 8;
     ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
@@ -120,7 +150,9 @@ export class CanvasBoard {
     const targets = new Set(this.latest.legalTargets);
     for (let row = 0; row < 8; row += 1) {
       for (let col = 0; col < 8; col += 1) {
-        const square = FILES[col] + String(8 - row);
+        const actualRow = this.flipped ? 7 - row : row;
+        const actualCol = this.flipped ? 7 - col : col;
+        const square = FILES[actualCol] + String(8 - actualRow);
         const x = col * cell;
         const y = row * cell;
         if (this.latest.lastMove && (square === this.latest.lastMove.from || square === this.latest.lastMove.to)) {
@@ -132,20 +164,21 @@ export class CanvasBoard {
           ctx.fillRect(x, y, cell, cell);
         }
         if (targets.has(square)) {
-          const piece = this.latest.board[row][col];
-          ctx.beginPath();
+          const piece = this.latest.board[actualRow][actualCol];
           if (piece) {
+            ctx.beginPath();
             ctx.strokeStyle = "rgba(44, 57, 48, 0.72)";
             ctx.lineWidth = Math.max(2, cell * 0.055);
             ctx.arc(x + cell / 2, y + cell / 2, cell * 0.43, 0, Math.PI * 2);
             ctx.stroke();
           } else {
+            ctx.beginPath();
             ctx.fillStyle = "rgba(35, 47, 39, 0.34)";
             ctx.arc(x + cell / 2, y + cell / 2, cell * 0.12, 0, Math.PI * 2);
             ctx.fill();
           }
         }
-        const piece = this.latest.board[row][col];
+        const piece = this.latest.board[actualRow][actualCol];
         const movingTo = this.moveAnimation?.to === square;
         if (piece && !movingTo) this.drawPiece(piece, x, y, cell);
       }
@@ -164,78 +197,48 @@ export class CanvasBoard {
       );
     }
 
-    ctx.fillStyle = "rgba(35, 43, 37, 0.62)";
-    ctx.font = (Math.max(9, cell * 0.12)) + 'px system-ui, sans-serif';
-    ctx.textBaseline = "top";
     for (let row = 0; row < 8; row += 1) {
       for (let col = 0; col < 8; col += 1) {
+        const actualRow = this.flipped ? 7 - row : row;
+        const actualCol = this.flipped ? 7 - col : col;
         const isLight = ((row + col) % 2 === 0) !== this.paletteInverted;
         ctx.fillStyle = isLight ? "#59635b" : "#f1eee5";
+        ctx.font = (Math.max(9, cell * 0.12)) + 'px system-ui, sans-serif';
         if (col === 0) {
           ctx.textAlign = "left";
-          ctx.fillText(String(this.flipped ? row + 1 : 8 - row), col * cell + 4, row * cell + 3);
+          ctx.textBaseline = "top";
+          ctx.fillText(String(8 - actualRow), col * cell + 4, row * cell + 3);
         }
         if (row === 7) {
           ctx.textAlign = "right";
           ctx.textBaseline = "bottom";
-          ctx.fillText(FILES[this.flipped ? 7 - col : col], col * cell + cell - 4, row * cell + cell - 3);
-          ctx.textBaseline = "top";
+          ctx.fillText(FILES[actualCol], col * cell + cell - 4, row * cell + cell - 3);
         }
       }
     }
     ctx.restore();
 
-    if (this.moveAnimation && now - this.moveAnimation.started >= this.moveAnimation.duration) {
-      this.moveAnimation = null;
-    }
-    if (this.swapAnimation) {
-      const progress = Math.min(1, (now - this.swapAnimation.started) / this.swapAnimation.duration);
-      const eased = easeInOut(progress);
-      this.angle = Math.PI * eased;
-      this.paletteProgress = eased;
-      if (progress >= 1) {
-        this.flipped = !this.flipped;
-        this.paletteInverted = !this.paletteInverted;
-        this.angle = 0;
-        this.paletteProgress = 0;
-        const resolve = this.swapAnimation.resolve;
-        this.swapAnimation = null;
-        resolve();
-      }
-    }
-    if (this.moveAnimation || this.swapAnimation) requestAnimationFrame((time) => this.draw(time));
+    moveFinished?.();
+    rotationFinished?.();
+    if (this.moveAnimation || this.rotationAnimation) requestAnimationFrame((time) => this.draw(time));
   }
 
   animateMove(from: string, to: string, piece: RenderPiece): Promise<void> {
-    this.moveAnimation = { from, to, piece, started: performance.now(), duration: 230 };
     return new Promise((resolve) => {
-      const finish = (time: number) => {
-        this.draw(time);
-        if (this.moveAnimation) requestAnimationFrame(finish);
-        else resolve();
-      };
-      requestAnimationFrame(finish);
-    });
-  }
-
-  animateSwap(): Promise<void> {
-    return new Promise((resolve) => {
-      this.swapAnimation = { started: performance.now(), duration: 1050, resolve };
+      this.moveAnimation = { from, to, piece, started: performance.now(), duration: 230, resolve };
       requestAnimationFrame((time) => this.draw(time));
     });
   }
 
-  flipView(): Promise<void> {
+  private rotate(duration: number, invertPalette: boolean): Promise<void> {
     return new Promise((resolve) => {
-      this.swapAnimation = { started: performance.now(), duration: 520, resolve: () => {
-        this.flipped = !this.flipped;
-        this.angle = 0;
-        this.paletteProgress = 0;
-        resolve();
-      } };
+      this.rotationAnimation = { started: performance.now(), duration, invertPalette, resolve };
       requestAnimationFrame((time) => this.draw(time));
     });
   }
+
+  animateSwap(): Promise<void> { return this.rotate(1050, true); }
+  flipView(): Promise<void> { return this.rotate(520, false); }
 
   squareAt(clientX: number, clientY: number): string | null {
     const rect = this.canvas.getBoundingClientRect();
@@ -247,7 +250,5 @@ export class CanvasBoard {
     return FILES[actualCol] + String(8 - actualRow);
   }
 
-  destroy(): void {
-    this.resizeObserver.disconnect();
-  }
+  destroy(): void { this.resizeObserver.disconnect(); }
 }
