@@ -1,28 +1,37 @@
 # SwapChess
 
-A browser-based single-player chess game built around periodic side and piece-ownership swaps.
+A single-player browser chess game with a five-ply side and ownership exchange.
 
-## Core concept
+## Game rules
 
-- Runs as a static web application on GitHub Pages.
-- Canvas-first interface for the board and pieces.
-- Five plies (individual moves by either side) trigger a board transition.
-- The board rotates 180 degrees and its square colors invert.
-- Player sides and piece ownership exchange.
-- FabricFox is a separately designed, general-purpose browser chess engine. It must understand standard chess only; SwapChess-specific rules stay in the game layer.
+- The game uses standard chess legality.
+- Every five individual moves (plies), the two player controllers exchange ownership of the white and black sides.
+- The board performs a 180-degree rotation and its square palette inverts during the same transition.
+- The exchange changes which player controls each color. Chess pieces remain their standard chess colors and positions.
+- The active controller is determined by the side to move after the ownership exchange.
+
+## FabricFox
+
+FabricFox is a separate, browser-based standard chess engine. It receives a normal FEN position and searches legal standard-chess moves. It does not contain SwapChess's five-ply rule or ownership mapping. Search runs in a Web Worker so the board remains responsive.
+
+## Stack
+
+- TypeScript
+- Canvas 2D renderer
+- chess.js for standard legal move generation and game-state validation
+- FabricFox alpha-beta search
+- Vite
+- GitHub Pages via GitHub Actions
 
 ## Development
 
 ```sh
 npm install
 npm run dev
+npm test
 npm run build
 ```
 
-## Deployment
+## Status
 
-GitHub Actions builds the Vite app and deploys `dist/` to GitHub Pages.
-
-## Current status
-
-Project bootstrap. The initial UI and architecture are being established; full legal move handling, ownership transfer, and FabricFox are separate implementation steps.
+Playable early prototype. The board, move animation, promotion selection, legal move validation, local FabricFox opponent, five-ply ownership exchange, and board transition are implemented. Search strength and visual polish remain under active development.

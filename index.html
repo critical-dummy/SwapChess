@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#17191c" />
-    <meta name="description" content="SwapChess — a chess game where the sides change." />
+    <meta name="description" content="SwapChess — chess with a changing board and changing sides." />
     <title>SwapChess</title>
   </head>
   <body>
@@ -16,40 +16,49 @@
       <section class="game-layout" aria-label="SwapChess game">
         <div class="board-column">
           <div class="board-heading">
-            <div>
-              <p class="eyebrow">SINGLE PLAYER</p>
-              <h1>SwapChess</h1>
-            </div>
-            <div class="turn-indicator"><span class="status-dot"></span><span id="game-status">Board preview</span></div>
+            <div><p class="eyebrow">SINGLE PLAYER</p><h1>SwapChess</h1></div>
+            <div class="turn-indicator"><span class="status-dot"></span><span id="game-status">Your move</span></div>
           </div>
-          <div class="board-frame">
-            <canvas id="chessboard" aria-label="Chessboard preview"></canvas>
-          </div>
+          <div class="board-frame"><canvas id="chessboard" aria-label="Interactive chessboard"></canvas></div>
           <div class="board-footer">
-            <span id="orientation-label">White at bottom</span>
-            <button id="flip-board" class="quiet-button" type="button">Flip board</button>
+            <span id="orientation-label">You control the side to move</span>
+            <button id="flip-board" class="quiet-button" type="button">Rotate view</button>
           </div>
         </div>
         <aside class="game-info">
           <section class="info-section">
-            <p class="eyebrow">GAME RULE</p>
-            <h2>Every fifth move changes the sides.</h2>
-            <p>After five individual moves, the board turns 180°, its square colors invert, and the players exchange sides and piece ownership.</p>
+            <p class="eyebrow">SWAP CYCLE</p>
+            <div class="progress-heading"><strong>Moves until swap</strong><strong id="cycle-count">0 / 5</strong></div>
+            <div class="progress-track"><span id="cycle-progress"></span></div>
+            <p class="muted">Every fifth individual move rotates the board and exchanges both sides and piece ownership.</p>
           </section>
           <section class="info-section">
-            <p class="eyebrow">ENGINE</p>
-            <div class="engine-row"><span class="engine-mark">F</span><div><strong>FabricFox</strong><span>General chess AI · in development</span></div></div>
-            <p class="muted">FabricFox will remain a standalone standard-chess engine. SwapChess rules belong to the game layer.</p>
+            <p class="eyebrow">PLAYERS</p>
+            <div class="player-card"><span>White side</span><strong id="white-owner">You</strong></div>
+            <div class="player-card"><span>Black side</span><strong id="black-owner">FabricFox</strong></div>
+            <div class="game-actions"><button id="restart-game" class="action-button" type="button">Restart game</button></div>
           </section>
-          <section class="info-section progress-section">
-            <div class="progress-heading"><span class="eyebrow">SWAP CYCLE</span><strong>0 / 5</strong></div>
-            <div class="progress-track"><span></span></div>
-            <p class="muted">The move counter and ownership system will be connected when the game rules are implemented.</p>
+          <section class="info-section">
+            <p class="eyebrow">FABRICFOX</p>
+            <div class="engine-row"><span class="engine-mark">F</span><div><strong>FabricFox</strong><span>Standard chess search</span></div></div>
+            <p class="muted">Runs locally in a Web Worker. The engine knows standard chess only; SwapChess ownership rules stay outside it.</p>
+          </section>
+          <section class="info-section history-section">
+            <p class="eyebrow">MOVE HISTORY · <span id="move-count">0</span></p>
+            <ol id="move-list" class="move-history"></ol>
           </section>
         </aside>
       </section>
-      <footer class="site-footer"><span>SwapChess</span><span>Canvas-first · Browser-based</span></footer>
+      <footer class="site-footer"><span>SwapChess</span><span>Canvas 2D · Browser-based</span></footer>
     </main>
+    <div id="promotion-picker" hidden role="dialog" aria-label="Choose promotion piece">
+      <div class="promotion-panel">
+        <button type="button" data-promotion="q" aria-label="Promote to queen">♕</button>
+        <button type="button" data-promotion="r" aria-label="Promote to rook">♖</button>
+        <button type="button" data-promotion="b" aria-label="Promote to bishop">♗</button>
+        <button type="button" data-promotion="n" aria-label="Promote to knight">♘</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

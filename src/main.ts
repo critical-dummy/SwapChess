@@ -1,96 +1,217 @@
 import "./style.css";
+import { FabricFox } from "./engine/client";
+import { SwapChessGame, type Color } from "./game/model";
+import { CanvasBoard, type RenderPiece } from "./render/board";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#chessboard");
-const flipButton = document.querySelector<HTMLButtonElement>("#flip-board");
+const statusLabel = document.querySelector<HTMLElement>("#game-status");
 const orientationLabel = document.querySelector<HTMLElement>("#orientation-label");
+const moveCountLabel = document.querySelector<HTMLElement>("#move-count");
+const cycleCountLabel = document.querySelector<HTMLElement>("#cycle-count");
+const progressBar = document.querySelector<HTMLElement>("#cycle-progress");
+const whiteOwnerLabel = document.querySelector<HTMLElement>("#white-owner");
+const blackOwnerLabel = document.querySelector<HTMLElement>("#black-owner");
+const moveList = document.querySelector<HTMLOListElement>("#move-list");
+const restartButton = document.querySelector<HTMLButtonElement>("#restart-game");
+const flipButton = document.querySelector<HTMLButtonElement>("#flip-board");
+const promotionPicker = document.querySelector<HTMLElement>("#promotion-picker");
+const promotionButtons = promotionPicker?.querySelectorAll<HTMLButtonElement>("[data-promotion]");
 
-if (!canvas || !flipButton || !orientationLabel) {
-  throw new Error("SwapChess could not initialize its board.");
+if (!canvas || !statusLabel || !orientationLabel || !moveCountLabel || !cycleCountLabel || !progressBar ||
+    !whiteOwnerLabel || !blackOwnerLabel || !moveList || !restartButton || !flipButton || !promotionPicker || !promotionButtons) {
+  throw new Error("SwapChess interface is incomplete.");
 }
 
-const context = canvas.getContext("2d");
-if (!context) throw new Error("Canvas 2D is not available.");
+const game = new SwapChessGame();
+const board = new CanvasBoard(canvas);
+const fabricFox = new FabricFox();
 
-const files = "abcdefgh";
-const startingPosition = [
-  "rnbqkbnr",
-  "pppppppp",
-  "........",
-  "........",
-  "........",
-  "........",
-  "PPPPPPPP",
-  "RNBQKBNR",
-];
+let selected: string | null = null;
+let legalTargets: string[] = [];
+let lastMove: { from: string; to: string } | null = null;
+let busy = false;
+let pendingPromotion: { from: string; to: string; piece: RenderPiece } | null = null;
+let requestId = 0;
 
-const pieces: Record<string, string> = {
-  K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
-  k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
-};
-
-let flipped = false;
-let pixelRatio = Math.max(1, window.devicePixelRatio || 1);
-
-function drawBoard() {
-  const bounds = canvas!.getBoundingClientRect();
-  const size = Math.floor(Math.min(bounds.width, 720));
-  if (!size) return;
-
-  pixelRatio = Math.max(1, window.devicePixelRatio || 1);
-  canvas!.width = Math.round(size * pixelRatio);
-  canvas!.height = Math.round(size * pixelRatio);
-  context!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-
-  const square = size / 8;
-  const light = "#e7e3d8";
-  const dark = "#78877c";
-
-  for (let row = 0; row < 8; row += 1) {
-    for (let col = 0; col < 8; col += 1) {
-      const x = col * square;
-      const y = row * square;
-      const isLight = (row + col) % 2 === 0;
-      context!.fillStyle = isLight ? light : dark;
-      context!.fillRect(x, y, square, square);
-
-      const sourceRow = flipped ? 7 - row : row;
-      const sourceCol = flipped ? 7 - col : col;
-      const piece = startingPosition[sourceRow][sourceCol];
-      if (piece !== ".") {
-        const white = piece === piece.toUpperCase();
-        context!.font = `${square * 0.76}px "Segoe UI Symbol", "Noto Sans Symbols 2", serif`;
-        context!.textAlign = "center";
-        context!.textBaseline = "middle";
-        context!.lineWidth = Math.max(1, square * 0.018);
-        context!.strokeStyle = white ? "#303632" : "#f4f0e7";
-        context!.fillStyle = white ? "#fbfaf5" : "#242a27";
-        context!.strokeText(pieces[piece], x + square / 2, y + square / 2 + square * 0.025);
-        context!.fillText(pieces[piece], x + square / 2, y + square / 2 + square * 0.025);
-      }
-
-      context!.font = `${Math.max(9, square * 0.12)}px system-ui, sans-serif`;
-      context!.fillStyle = isLight ? "#59635b" : "#f1eee5";
-      if (col === 0) {
-        context!.textAlign = "left";
-        context!.textBaseline = "top";
-        context!.fillText(String(flipped ? row + 1 : 8 - row), x + 4, y + 3);
-      }
-      if (row === 7) {
-        context!.textAlign = "right";
-        context!.textBaseline = "bottom";
-        context!.fillText(files[flipped ? 7 - col : col], x + square - 4, y + square - 3);
-      }
-    }
+function render(): void {
+  board.render({
+    board: game.board.map((row) => row.map((piece) => piece ? { type: piece.type, color: piece.color } : null)),
+    selected,
+    legalTargets,
+    lastMove,
+  });
+  const owners = game.ownersSnapshot;
+  whiteOwnerLabel.textContent = owners.w === "human" ? "You" : "FabricFox";
+  blackOwnerLabel.textContent = owners.b === "human" ? "You" : "FabricFox";
+  orientationLabel.textContent = "You control " + (game.activeController === "human" ? "the side to move" : "the other side");
+  moveCountLabel.textContent = String(game.moveCount);
+  cycleCountLabel.textContent = String(game.moveCount % 5) + " / 5";
+  progressBar.style.width = ((game.moveCount % 5) * 20) + "%";
+  moveList.replaceChildren();
+  const history = game.moves;
+  history.slice(-12).forEach((move, index) => {
+    const item = document.createElement("li");
+    const absoluteIndex = Math.max(0, history.length - 12) + index;
+    item.textContent = (Math.floor(absoluteIndex / 2) + 1) + (absoluteIndex % 2 === 0 ? ". " : "... ") + move.san;
+    moveList.append(item);
+  });
+  if (game.isGameOver) {
+    statusLabel.textContent = game.isCheckmate() ? "Checkmate" : "Draw";
+  } else if (busy) {
+    statusLabel.textContent = game.activeController === "fabricfox" ? "FabricFox is thinking" : "Changing sides";
+  } else if (game.isCheck) {
+    statusLabel.textContent = "Check";
+  } else {
+    statusLabel.textContent = game.activeController === "human" ? "Your move" : "FabricFox to move";
   }
 }
 
-flipButton.addEventListener("click", () => {
-  flipped = !flipped;
-  orientationLabel.textContent = flipped ? "Black at bottom" : "White at bottom";
-  drawBoard();
+function clearSelection(): void {
+  selected = null;
+  legalTargets = [];
+}
+
+function selectSquare(square: string): void {
+  const row = 8 - Number(square[1]);
+  const col = square.charCodeAt(0) - 97;
+  const piece = game.board[row]?.[col];
+  if (!piece || piece.color !== game.turn || game.activeController !== "human") {
+    clearSelection();
+    render();
+    return;
+  }
+  selected = square;
+  legalTargets = game.chess.moves({ square: square as never, verbose: true }).map((move) => move.to);
+  render();
+}
+
+function showPromotion(from: string, to: string, piece: RenderPiece): void {
+  pendingPromotion = { from, to, piece };
+  promotionPicker.hidden = false;
+  promotionButtons.forEach((button) => button.focus());
+}
+
+function closePromotion(): void {
+  pendingPromotion = null;
+  promotionPicker.hidden = true;
+}
+
+async function performMove(from: string, to: string, promotion?: "q" | "r" | "b" | "n"): Promise<void> {
+  if (busy || game.activeController !== "human") return;
+  const row = 8 - Number(from[1]);
+  const col = from.charCodeAt(0) - 97;
+  const moving = game.board[row]?.[col];
+  if (!moving) return;
+  busy = true;
+  clearSelection();
+  let result;
+  try {
+    result = game.play(from as never, to as never, promotion);
+  } catch {
+    busy = false;
+    render();
+    return;
+  }
+  lastMove = { from, to };
+  render();
+  await board.animateMove(from, to, { type: moving.type, color: moving.color });
+  if (result.swapped) {
+    await board.animateSwap();
+  }
+  busy = false;
+  render();
+  void continueGame();
+}
+
+async function continueGame(): Promise<void> {
+  if (game.isGameOver || busy || game.activeController !== "fabricfox") return;
+  busy = true;
+  render();
+  const id = ++requestId;
+  try {
+    const result = await fabricFox.search(game.fen, 3);
+    if (id !== requestId || !result) {
+      busy = false;
+      render();
+      return;
+    }
+    const uci = result.uci;
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const row = 8 - Number(from[1]);
+    const col = from.charCodeAt(0) - 97;
+    const moving = game.board[row]?.[col];
+    if (!moving) throw new Error("FabricFox selected an empty square.");
+    const moveResult = game.playUci(uci);
+    lastMove = { from, to };
+    render();
+    await board.animateMove(from, to, { type: moving.type, color: moving.color });
+    if (moveResult.swapped) await board.animateSwap();
+  } catch (error) {
+    console.error(error);
+    statusLabel.textContent = "FabricFox error";
+  } finally {
+    busy = false;
+    render();
+    if (!game.isGameOver && game.activeController === "fabricfox") void continueGame();
+  }
+}
+
+canvas.addEventListener("pointerup", (event) => {
+  if (busy || board.isAnimating || game.activeController !== "human" || game.isGameOver) return;
+  const square = board.squareAt(event.clientX, event.clientY);
+  if (!square) return;
+  if (selected && legalTargets.includes(square)) {
+    const row = 8 - Number(selected[1]);
+    const col = selected.charCodeAt(0) - 97;
+    const piece = game.board[row]?.[col];
+    const targetRow = 8 - Number(square[1]);
+    const targetPiece = game.board[targetRow]?.[square.charCodeAt(0) - 97];
+    if (piece?.type === "p" && (square.endsWith("8") || square.endsWith("1"))) {
+      showPromotion(selected, square, { type: piece.type, color: piece.color });
+      return;
+    }
+    if (targetPiece || piece) {
+      void performMove(selected, square);
+      return;
+    }
+  }
+  selectSquare(square);
 });
 
-const resizeObserver = new ResizeObserver(drawBoard);
-resizeObserver.observe(canvas);
-window.addEventListener("resize", drawBoard);
-drawBoard();
+promotionButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!pendingPromotion) return;
+    const move = pendingPromotion;
+    const promotion = button.dataset.promotion as "q" | "r" | "b" | "n";
+    closePromotion();
+    void performMove(move.from, move.to, promotion);
+  });
+});
+
+restartButton.addEventListener("click", () => {
+  requestId += 1;
+  game.reset();
+  selected = null;
+  legalTargets = [];
+  lastMove = null;
+  pendingPromotion = null;
+  promotionPicker.hidden = true;
+  busy = false;
+  render();
+});
+
+flipButton.addEventListener("click", async () => {
+  if (busy || board.isAnimating) return;
+  busy = true;
+  await board.flipView();
+  busy = false;
+  render();
+});
+
+window.addEventListener("beforeunload", () => {
+  fabricFox.terminate();
+  board.destroy();
+});
+
+render();
